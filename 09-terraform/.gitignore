@@ -1,0 +1,10 @@
+# Terraform: nunca subir el estado (puede tener secretos) ni la carpeta de providers
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+# Valores reales de variables (el .example sí se sube)
+*.tfvars
+!*.tfvars.example
+# Archivos que genera el ejemplo 01
+01-basico/salida/
