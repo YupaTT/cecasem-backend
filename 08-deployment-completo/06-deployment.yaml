@@ -1,0 +1,110 @@
+apiVersion: apps/v1 # Grupo/versión de la API donde vive el objeto Deployment
+kind: Deployment # Tipo de objeto: mantiene N réplicas de un Pod y gestiona sus actualizaciones
+# Otros "kind" para ejecutar cargas de trabajo (alternativas a Deployment):
+#   Pod          → un solo Pod suelto; si muere nadie lo recrea (solo para pruebas)
+#   ReplicaSet   → mantiene N Pods, pero sin rolling update (el Deployment lo crea y usa por debajo)
+#   StatefulSet  → Pods con nombre e identidad fija (db-0, db-1) y disco propio; para bases de datos
+#   DaemonSet    → un Pod en CADA nodo; para agentes de logs, monitoreo o red
+#   Job          → corre Pods hasta que terminan con éxito una vez (migraciones, tareas puntuales)
+#   CronJob      → crea un Job según un horario cron (backups, reportes nocturnos)
+# Otros kinds comunes (no ejecutan Pods): Service, Ingress, ConfigMap, Secret, Namespace,
+#   ServiceAccount, PersistentVolumeClaim, HorizontalPodAutoscaler...  → ver todos: kubectl api-resources
+metadata:
+  name: web # Nombre del Deployment (único dentro del namespace)
+  namespace: test-namespace # Namespace donde se crea (definido en 00-namespace.yaml)
+  labels: # Etiquetas del Deployment en sí (para organizar/filtrar: kubectl get deploy -l equipo=frontend)
+    app: web
+    equipo: frontend
+spec:
+  replicas: 3 # Cuántos Pods iguales deben estar corriendo siempre
+  revisionHistoryLimit: 3 # Cuántos ReplicaSets viejos guardar para poder hacer rollback (kubectl rollout undo)
+  minReadySeconds: 5 # Un Pod nuevo debe estar "Ready" 5s seguidos antes de contarlo como disponible
+  strategy:
+    type: RollingUpdate # Actualiza los Pods de a poco, sin bajar todo (la alternativa es Recreate)
+    rollingUpdate:
+      maxSurge: 1 # Máximo de Pods EXTRA sobre "replicas" durante la actualización (hasta 4)
+      maxUnavailable: 0 # Nunca bajar de 3 Pods disponibles → despliegue sin cortes
+  selector:
+    matchLabels: # Qué Pods "le pertenecen" a este Deployment
+      app: web # DEBE coincidir con template.metadata.labels (y no se puede cambiar después)
+  template: # Plantilla del Pod: cada réplica se crea a partir de esto
+    metadata:
+      labels:
+        app: web # Etiqueta del Pod: la usan el selector de arriba y los Services
+    spec:
+      serviceAccountName: web # Identidad del Pod ante la API de Kubernetes (01-serviceaccount.yaml)
+      containers:
+        - name: nginx # Nombre del contenedor dentro del Pod
+          image: nginx:1.30-alpine # Imagen con tag fijo (nunca "latest", para que sea reproducible)
+          ports:
+            - name: http # Nombre del puerto: las probes lo usan como "port: http"
+              containerPort: 80 # Puerto en el que escucha nginx (informativo/documental)
+          env: # Variables de entorno una por una
+            - name: APP_NOMBRE
+              value: "roadmap" # Valor escrito directamente en el manifiesto
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef: # Valor sacado de un Secret (datos sensibles)
+                  name: web-secret # Nombre del Secret (se crea aparte, no se sube al repo)
+                  key: API_KEY # Clave dentro del Secret
+            - name: ENTORNO
+              valueFrom:
+                configMapKeyRef: # Valor sacado de UNA clave de un ConfigMap
+                  name: comun # ConfigMap compartido (02-configmap-comun.yaml)
+                  key: ENTORNO
+          envFrom: # Carga TODAS las claves de un ConfigMap como variables de entorno
+            - configMapRef:
+                name: web-env # 03-configmap-web-env.yaml
+          resources:
+            requests: # Lo que el scheduler reserva en el nodo para ubicar el Pod
+              cpu: 50m # 50 milicores = 5% de un núcleo
+              memory: 32Mi
+            limits: # Tope máximo: si supera la memoria, el contenedor muere (OOMKilled)
+              memory: 64Mi # Sin límite de CPU a propósito: evita throttling, solo se usa lo que sobra
+          startupProbe: # ¿Ya arrancó? Mientras no pase, readiness y liveness no se ejecutan
+            httpGet:
+              path: /salud/viva
+              port: http
+            periodSeconds: 2 # Pregunta cada 2s...
+            failureThreshold: 30 # ...hasta 30 veces → hasta 60s para arrancar antes de reiniciarlo
+          readinessProbe: # ¿Puede recibir tráfico? Si falla, el Service deja de enviarle peticiones (no lo reinicia)
+            httpGet:
+              path: /salud/lista
+              port: http
+            periodSeconds: 5
+            failureThreshold: 1 # Un solo fallo y sale del balanceo
+          livenessProbe: # ¿Sigue vivo? Si falla, kubelet REINICIA el contenedor
+            httpGet:
+              path: /salud/viva
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3 # 3 fallos seguidos (~30s) → reinicio
+          volumeMounts: # Dónde se monta cada volumen (declarado abajo en "volumes") dentro del contenedor
+            - name: html
+              mountPath: /usr/share/nginx/html # Carpeta que nginx sirve: aquí aparece index.html
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf # Monta solo ESE archivo sin tapar el resto de /etc/nginx (ojo: no se actualiza solo si cambia el ConfigMap)
+            - name: secretos
+              mountPath: /etc/secretos # Cada clave del Secret aparece como un archivo aquí
+              readOnly: true
+            - name: cache
+              mountPath: /var/cache/nginx # nginx necesita escribir aquí su caché temporal
+      volumes: # Volúmenes disponibles para el Pod (a nivel Pod, no contenedor)
+        - name: html
+          configMap:
+            name: web-config # 04-configmap-web.yaml
+            items: # Solo tomar estas claves del ConfigMap
+              - key: index.html
+                path: index.html # Nombre del archivo resultante dentro del volumen
+        - name: config
+          configMap:
+            name: web-config # Mismo ConfigMap, otra clave
+            items:
+              - key: nginx.conf
+                path: nginx.conf
+        - name: secretos
+          secret:
+            secretName: web-secret # Secret montado como archivos (además de usarse en env arriba)
+        - name: cache
+          emptyDir: {} # Carpeta vacía temporal: nace y muere con el Pod
