@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: comun
+  namespace: test-namespace
+data:
+  ENTORNO: "desarrollo"
+  API_URL: "api.kevorojas.com"
