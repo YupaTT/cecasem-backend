@@ -1,0 +1,9 @@
+# Copia a terraform.tfvars (se carga solo) y cambia los valores
+proyecto = "examen"
+entorno  = "prod"
+cantidad = 3
+servicios = {
+  web = 80
+  api = 3000
+  db  = 5432
+}
