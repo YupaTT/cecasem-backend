@@ -10,6 +10,7 @@ Hands-on Kubernetes labs that run on a local [kind](https://kind.sigs.k8s.io/) c
 | [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation) | Local multi-node cluster |
 | [kubectl](https://kubernetes.io/docs/tasks/tools/) | Talks to the cluster |
 | [Go](https://go.dev/dl/) 1.24+ | Demo app and its tests (lab 04) |
+| [Terraform](https://developer.hashicorp.com/terraform/install) 1.5+ | Infrastructure as code (lab 09) |
 | `make`, `curl`, `openssl` | Helpers, testing Ingress, TLS certificates |
 
 ## Labs
@@ -24,6 +25,8 @@ Hands-on Kubernetes labs that run on a local [kind](https://kind.sigs.k8s.io/) c
 | 05 | [storage](05-storage/) | `emptyDir`, PersistentVolumeClaims, dynamic provisioning |
 | 06 | [statefulsets](06-statefulsets/) | Stable identities, headless Services, per-replica volumes |
 | 07 | [ingress](07-ingress/) | ingress-nginx, path/host routing, TLS. Has its own [README](07-ingress/README.md) |
+| 08 | [deployment-completo](08-deployment-completo/) | Full Deployment commented field by field (ServiceAccount, ConfigMaps, Secret, probes, volumes) + kubectl cheat sheet for technical exams. In Spanish, has its own [README](08-deployment-completo/README.md) |
+| 09 | [terraform](09-terraform/) | Terraform basics (variables, count, for_each, outputs), Docker and Kubernetes providers, modules, AWS (S3, VPC, EC2, remote state) + cheat sheet. In Spanish, has its own [README](09-terraform/README.md) |
 
 ## Quick start
 
@@ -163,6 +166,26 @@ make delete-cluster   # optional, frees resources
 kind create cluster --name ingress --config 07-ingress/cluster.yaml
 ```
 
+## 08 · Deployment completo
+
+Follow [08-deployment-completo/README.md](08-deployment-completo/README.md). Runs on the shared `k8s-lab` cluster, in its own `test-namespace`:
+
+```bash
+kubectl apply -f 08-deployment-completo/
+kubectl get all -n test-namespace
+kubectl delete namespace test-namespace
+```
+
+## 09 · Terraform
+
+Follow [09-terraform/README.md](09-terraform/README.md). Each example is independent:
+
+```bash
+cd 09-terraform/01-basico
+terraform init && terraform plan && terraform apply
+terraform destroy
+```
+
 ## Clean up
 
 ```bash
@@ -178,5 +201,7 @@ kind delete cluster --name ingress
 ├── 01-pods/ … 06-statefulsets/  one folder per lab
 ├── 04-configmaps-secrets/app/   Go demo app + tests + Dockerfile
 ├── 07-ingress/                  Ingress lab with its own README and cluster
+├── 08-deployment-completo/      full commented Deployment + kubectl exam cheat sheet
+├── 09-terraform/                Terraform examples (local, Docker, Kubernetes, modules, AWS)
 └── Makefile                     cluster, test, image helpers
 ```
